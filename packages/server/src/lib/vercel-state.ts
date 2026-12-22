@@ -25,7 +25,25 @@ export function registerVercelStateCheckpoint(fn: Checkpoint): void {
 }
 
 export function vercelStateEnabled(): boolean {
-  return process.env.YUMINA_VERCEL_STATE === "1" && Boolean(process.env.BLOB_READ_WRITE_TOKEN);
+  return process.env.YUMINA_VERCEL_STATE === "1" && blobAuth() !== null;
+}
+
+function blobAuth(): { token?: string; oidcToken?: string; storeId?: string } | null {
+  if (process.env.BLOB_READ_WRITE_TOKEN) return {};
+  if (process.env.VERCEL_OIDC_TOKEN && process.env.BLOB_STORE_ID) {
+    return { oidcToken: process.env.VERCEL_OIDC_TOKEN, storeId: process.env.BLOB_STORE_ID };
+  }
+  return null;
+}
+
+/** Boolean only. Never include the token. */
+export function vercelStateStatus(): { flag: boolean; token: boolean; oidc: boolean; store: boolean } {
+  return {
+    flag: process.env.YUMINA_VERCEL_STATE === "1",
+    token: Boolean(process.env.BLOB_READ_WRITE_TOKEN),
+    oidc: Boolean(process.env.VERCEL_OIDC_TOKEN),
+    store: Boolean(process.env.BLOB_STORE_ID),
+  };
 }
 
 export function dataRoot(): string {
@@ -114,9 +132,11 @@ export async function restoreVercelState(): Promise<void> {
   if (!vercelStateEnabled()) return;
   const root = dataRoot();
   mkdirSync(root, { recursive: true });
+  const auth = blobAuth();
+  if (!auth) return;
   let downloaded: Awaited<ReturnType<typeof get>>;
   try {
-    downloaded = await get(BLOB_PATH, { access: "private", useCache: false });
+    downloaded = await get(BLOB_PATH, { access: "private", useCache: false, ...auth });
   } catch (error) {
     if (isMissing(error)) downloaded = null;
     else throw new Error(safeError(error));
@@ -146,6 +166,8 @@ async function flushOnce(): Promise<void> {
     throw new Error("refusing to upload state before a successful restore");
   }
   if (checkpoint) await checkpoint();
+  const auth = blobAuth();
+  if (!auth) throw new Error("snapshot flag is on and no Blob credential is available");
   const gzipped = await archiveDirectory(root);
   await put(BLOB_PATH, gzipped, {
     access: "private",
@@ -153,7 +175,9 @@ async function flushOnce(): Promise<void> {
     addRandomSuffix: false,
     allowOverwrite: true,
     cacheControlMaxAge: 60,
+    ...auth,
   });
+  console.log(`[vercel-state] saved ${gzipped.length} bytes`);
 }
 
 function isMissing(error: unknown): boolean {

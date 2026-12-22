@@ -61,7 +61,7 @@ import { bootstrapPgliteSchema } from "./db/bootstrap-pglite.js";
 import { bearerCorsMiddleware, corsMiddleware, isBearerApiPath } from "./middleware/cors.js";
 import { health } from "./routes/health.js";
 import { sourceNoticeHtml } from "./lib/source-notice.js";
-import { flushVercelState } from "./lib/vercel-state.js";
+import { flushVercelState, vercelStateStatus } from "./lib/vercel-state.js";
 import { authRoutes } from "./routes/auth.js";
 import { users } from "./routes/users.js";
 import { worldRoutes } from "./routes/worlds.js";
@@ -911,6 +911,10 @@ function scheduleSchemaSelfHeal(): void {
 // before serving.
 let stopFreezeWatchdog: () => void = () => {};
 async function start() {
+  if (process.env.YUMINA_VERCEL_STATE === "1") {
+    const status = vercelStateStatus();
+    console.log(`[vercel-state] flag=${status.flag} token=${status.token} oidc=${status.oidc} store=${status.store}`);
+  }
   // Fail closed before accepting traffic: this data migration is operator-only.
   if (env.DATABASE_URL) await verifyWorldFeedbackSchema();
   if (!env.DATABASE_URL) {
