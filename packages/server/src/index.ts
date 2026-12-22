@@ -1,6 +1,7 @@
 import "./utc-init.js"; // MUST be first — pins the process to UTC before any Date use
 import { discoverRoutes } from "./routes/discover.js";
 import fs from "node:fs";
+import path from "node:path";
 import { Hono } from "hono";
 import { HTTPException } from "hono/http-exception";
 import type { Context } from "hono";
@@ -923,6 +924,9 @@ async function start() {
     await bootstrapPgliteSchema();
     await runSchemaSelfHealOnce();
     await prepareEmbeddedWorldFeedback();
+    if (process.env.YUMINA_VERCEL_STATE === "1" && !env.PGLITE_DATA_DIR.startsWith("memory://")) {
+      fs.writeFileSync(path.join(path.resolve(env.PGLITE_DATA_DIR), ".ready"), "ok\n");
+    }
   }
 
   // (2026-06-01) Hub Translation (multilanguage_overview) is retired — superseded

@@ -247,10 +247,16 @@ if (!IS_PGLITE) {
   if (!env.PGLITE_DATA_DIR.startsWith("memory://")) {
     const dataDir = path.resolve(env.PGLITE_DATA_DIR);
     fs.mkdirSync(path.dirname(dataDir), { recursive: true });
-    // A killed container leaves Postgres's pid file behind. The old process is
-    // gone, and PGlite will not open the directory until the file is removed.
+    // A killed container leaves a Postgres directory that PGlite will not open.
+    // Move it aside when the previous process did not finish a clean start.
     const stalePid = path.join(dataDir, "postmaster.pid");
-    if (fs.existsSync(stalePid)) {
+    const ready = path.join(dataDir, ".ready");
+    const unclean = fs.existsSync(stalePid) || (fs.existsSync(path.join(dataDir, "PG_VERSION")) && !fs.existsSync(ready));
+    if (unclean && process.env.YUMINA_VERCEL_STATE === "1") {
+      const quarantine = `${dataDir}.bad-${Date.now()}`;
+      fs.renameSync(dataDir, quarantine);
+      console.log(`[DEV] Quarantined unclean PGlite directory at ${path.basename(quarantine)}`);
+    } else if (fs.existsSync(stalePid)) {
       fs.rmSync(stalePid, { force: true });
       console.log("[DEV] Removed stale PGlite postmaster.pid");
     }
