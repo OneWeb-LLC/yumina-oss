@@ -211,9 +211,9 @@ const VITE_DEV_SERVER_ORIGIN = process.env.VITE_DEV_SERVER_ORIGIN ?? "http://loc
 let loggedGatewayCredential = false;
 app.use("*", async (c, next) => {
   const token = c.req.header("x-vercel-oidc-token");
-  if (!loggedGatewayCredential && process.env.VERCEL === "1") {
+  if (!loggedGatewayCredential) {
     loggedGatewayCredential = true;
-    console.log(`[ai-gateway] request credential ${token ? "present" : "absent"}`);
+    console.log(`[ai-gateway] vercel=${process.env.VERCEL === "1"} request-credential=${token ? "present" : "absent"} env-credential=${Boolean(process.env.AI_GATEWAY_API_KEY || process.env.VERCEL_OIDC_TOKEN)}`);
   }
   await bindGatewayRequest(token, () => next());
 });
