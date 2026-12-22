@@ -13,6 +13,7 @@ import { ensureWallet } from "./credit-service.js";
 import { resolveEffectivePlanWithEventEntitlements } from "./event-plan-entitlements.js";
 import { env } from "./env.js";
 import { allowsOfficialKeyFallback } from "./provider-selection-policy.js";
+import { vercelAiGatewayProvider } from "./vercel-ai-gateway.js";
 
 export type ApiKeyTier = "regular" | "invited" | "byok";
 
@@ -223,7 +224,7 @@ export async function resolveProviderForModel(
         };
       }
       // No custom key configured — do NOT fall back to OpenRouter for custom/* models
-      return null;
+      return vercelAiGatewayProvider(modelId);
     }
     const apiKey = await getUserApiKey(userId, providerName);
     if (apiKey) {
@@ -235,15 +236,15 @@ export async function resolveProviderForModel(
         return { provider: createByokProvider("openrouter", orKey), providerName: "openrouter" as ProviderName, isByok: true, apiKeyTier: "byok" };
       }
     }
-    if (options?.forcePrivate) return null;
-    if (!allowsOfficialKeyFallback(preferredProvider, options?.allowOfficialFallback)) return null;
+    if (options?.forcePrivate) return vercelAiGatewayProvider(modelId);
+    if (!allowsOfficialKeyFallback(preferredProvider, options?.allowOfficialFallback)) return vercelAiGatewayProvider(modelId);
     // Fall through to official keys
   }
 
   // Official keys — only models in the model_prices table can use official keys.
   // allowNonPriced: studio has its own allowlist and may use models not in model_prices.
   if (!retiredAccessCheck && !options?.allowNonPriced && !(await isOfficialModel(modelId))) {
-    return null;
+    return vercelAiGatewayProvider(modelId);
   }
 
   const officialKey = resolveOfficialKey(plan);
@@ -263,7 +264,7 @@ export async function resolveProviderForModel(
           apiKeyTier: "byok",
         };
       }
-      return null;
+      return vercelAiGatewayProvider(modelId);
     }
     const apiKey = await getUserApiKey(userId, providerName);
     if (apiKey) {
@@ -277,7 +278,7 @@ export async function resolveProviderForModel(
     }
   }
 
-  return null;
+  return vercelAiGatewayProvider(modelId);
 }
 
 /**

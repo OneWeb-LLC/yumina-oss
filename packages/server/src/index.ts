@@ -63,6 +63,7 @@ import { bearerCorsMiddleware, corsMiddleware, isBearerApiPath } from "./middlew
 import { health } from "./routes/health.js";
 import { sourceNoticeHtml } from "./lib/source-notice.js";
 import { flushVercelState, vercelStateStatus } from "./lib/vercel-state.js";
+import { bindGatewayRequest, gatewayEnabled } from "./lib/vercel-ai-gateway.js";
 import { authRoutes } from "./routes/auth.js";
 import { users } from "./routes/users.js";
 import { worldRoutes } from "./routes/worlds.js";
@@ -204,6 +205,12 @@ const stopRuntimeMonitor = startRuntimeMonitor((event, properties) => {
 
 const app = new Hono();
 const VITE_DEV_SERVER_ORIGIN = process.env.VITE_DEV_SERVER_ORIGIN ?? "http://localhost:5173";
+
+// The AI Gateway OIDC token arrives on the request and rotates. Keep it for
+// this turn only; a saved Settings key still wins.
+app.use("*", async (c, next) => {
+  await bindGatewayRequest(c.req.header("x-vercel-oidc-token"), () => next());
+});
 
 // Global error handler — log + capture unhandled exceptions so they reach
 // both Railway logs and PostHog error tracking (same pane as client errors).
@@ -916,6 +923,7 @@ async function start() {
     const status = vercelStateStatus();
     console.log(`[vercel-state] flag=${status.flag} token=${status.token} oidc=${status.oidc} store=${status.store}`);
   }
+  console.log(`[ai-gateway] ${gatewayEnabled() ? "on" : "off"}`);
   // Fail closed before accepting traffic: this data migration is operator-only.
   if (env.DATABASE_URL) await verifyWorldFeedbackSchema();
   if (!env.DATABASE_URL) {
