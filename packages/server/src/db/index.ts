@@ -24,6 +24,7 @@ import {
 } from "./plan-entitlement-source-constraint.js";
 import { ACHIEVEMENT_GROUPS, ACHIEVEMENTS } from "../lib/achievements/definitions.js";
 import { env } from "../lib/env.js";
+import { registerVercelStateCheckpoint } from "../lib/vercel-state.js";
 import { NARRATIVE_PLAY_ENDPOINTS_SQL } from "../lib/analytics-play-endpoints.js";
 import { redis } from "../lib/redis.js";
 import { creditedRows, loadCopyCreditsOrNone } from "../lib/copy-credit.js";
@@ -248,6 +249,9 @@ if (!IS_PGLITE) {
   }
   const client = new PGlite(env.PGLITE_DATA_DIR, { extensions: { vector: pgliteVector } });
   pgliteClient = client;
+  if (process.env.YUMINA_VERCEL_STATE === "1") {
+    registerVercelStateCheckpoint(async () => { await client.exec("CHECKPOINT"); });
+  }
   void client
     .exec("CREATE EXTENSION IF NOT EXISTS vector")
     .catch((err) => console.warn("[DEV] PGlite vector extension init failed:", err instanceof Error ? err.message : err));

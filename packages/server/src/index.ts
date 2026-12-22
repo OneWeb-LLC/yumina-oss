@@ -60,6 +60,8 @@ import { sql } from "drizzle-orm";
 import { bootstrapPgliteSchema } from "./db/bootstrap-pglite.js";
 import { bearerCorsMiddleware, corsMiddleware, isBearerApiPath } from "./middleware/cors.js";
 import { health } from "./routes/health.js";
+import { sourceNoticeHtml } from "./lib/source-notice.js";
+import { flushVercelState } from "./lib/vercel-state.js";
 import { authRoutes } from "./routes/auth.js";
 import { users } from "./routes/users.js";
 import { worldRoutes } from "./routes/worlds.js";
@@ -327,17 +329,25 @@ app.use("/api/*", requestBodyLimit);
 // Read-after-write consistency: flag users who just wrote so their reads use primary DB
 app.use("/api/*", async (c, next) => {
   await next();
-    if (c.res.ok && !c.req.path.startsWith("/api/engagement/") && (c.req.method === "POST" || c.req.method === "PATCH" || c.req.method === "DELETE")) {
+    if (c.res.ok && !c.req.path.startsWith("/api/engagement/") && (c.req.method === "POST" || c.req.method === "PUT" || c.req.method === "PATCH" || c.req.method === "DELETE")) {
     try {
       const u = c.get("user" as never) as { id: string } | undefined;
       if (u?.id) void flagWrite(u.id);
     } catch { /* no user context — skip */ }
+    if (process.env.YUMINA_VERCEL_STATE === "1") {
+      try { await flushVercelState(); }
+      catch (error) { console.error("[vercel-state] flush failed:", error instanceof Error ? error.message.replace(/vercel_blob_rw_[\w-]+/g, "[redacted]").slice(0, 300) : "state sync failed"); }
+    }
   }
 });
 
 // Routes
 edition.mountAccessPolicies?.(app);
 app.route("/health", health);
+app.get("/source", (c) => {
+  c.header("Cache-Control", "no-store");
+  return c.html(sourceNoticeHtml());
+});
 if (IS_DEV || !env.DATABASE_URL) app.route("/api/dev", devRoutes);
 app.route("/api/auth", authRoutes);
 // The edition descriptor is public: a logged-out browser reads it to decide
@@ -1012,6 +1022,9 @@ async function start() {
     );
     // A delete in the last moments must still reach the edge before this process is gone.
     await edgePurge.idle().catch(() => {});
+    await flushVercelState().catch((error) => {
+      console.error("[vercel-state] shutdown flush failed:", error instanceof Error ? error.message.replace(/vercel_blob_rw_[\w-]+/g, "[redacted]").slice(0, 300) : "state sync failed");
+    });
     await disconnectRedis();
     await posthog.shutdown();
     console.log("[SHUTDOWN] Clean exit");
