@@ -7,7 +7,7 @@
  * in the deployment environment and is never logged.
  */
 import { get, put } from "@vercel/blob";
-import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { extract, pack } from "tar-stream";
 import { gunzipSync, gzipSync } from "node:zlib";
@@ -146,7 +146,14 @@ export async function restoreVercelState(): Promise<void> {
   } else {
     const bytes = Buffer.from(await new Response(downloaded.stream).arrayBuffer());
     if (bytes.length > MAX_GZIP_BYTES) throw new Error("saved state is too large");
+    // Replace the on-disk database. Extracting over a crashed directory leaves
+    // its pid file and half-written pages in place.
+    rmSync(path.join(root, "pglite"), { recursive: true, force: true });
     await extractArchive(root, bytes);
+    const databaseDir = path.join(root, "pglite");
+    rmSync(path.join(databaseDir, "postmaster.pid"), { force: true });
+    if (existsSync(path.join(databaseDir, "PG_VERSION"))) writeFileSync(path.join(databaseDir, ".ready"), "ok\n");
+    console.log(`[vercel-state] restored ${bytes.length} bytes`);
   }
   markReady();
 }
