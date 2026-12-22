@@ -4080,6 +4080,16 @@ function AboutSection() {
           <div className="font-semibold text-main">{t("about.licenses")}</div>
           <ChevronRight className="h-4 w-4 text-sub/40" />
         </a>
+
+        <a href="/source"
+          onClick={(event) => { event.preventDefault(); window.location.assign("/source"); }}
+          className="profile-overview-glass profile-overview-glass--soft flex items-center justify-between rounded-xl p-4 transition-colors hover:border-white/15">
+          <div>
+            <div className="font-semibold text-main">Source code</div>
+            <div className="mt-0.5 text-xs text-sub">AGPL-3.0 for the app, server, and editor. Apache-2.0 for the engine.</div>
+          </div>
+          <ChevronRight className="h-4 w-4 text-sub/40" />
+        </a>
       </div>
     </div>
   );

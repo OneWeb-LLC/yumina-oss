@@ -10,6 +10,10 @@
 #     -e BETTER_AUTH_SECRET=$(openssl rand -hex 32) \
 #     yumina
 #
+# Vercel runs this same image as a container. The disk is ephemeral there, so
+# the pilot sets YUMINA_VERCEL_STATE=1 and a private Blob token. scripts/boot.mjs
+# restores that snapshot before PGlite opens. Local Docker leaves the flag unset.
+#
 # About HOST=0.0.0.0: inside a container the server has to listen on the
 # container's own network interface, or Docker's port mapping cannot reach it.
 # 127.0.0.1 (the default outside Docker) would be unreachable. So this image
@@ -40,7 +44,11 @@ RUN pnpm install --frozen-lockfile
 # ---- Build ----------------------------------------------------------------
 FROM deps AS build
 COPY . .
+# The app typecheck exceeds Node's default ~2GB heap. The runtime image does
+# not inherit this; it is only for the compile step.
+ENV NODE_OPTIONS=--max-old-space-size=6144
 RUN pnpm build
+ENV NODE_OPTIONS=
 # The app dist is served publicly. Source maps are not needed at runtime.
 RUN find packages/app/dist -name "*.map" -delete
 
@@ -82,7 +90,7 @@ EXPOSE 3000
 
 WORKDIR /app/packages/server
 
-HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
+HEALTHCHECK --interval=30s --timeout=5s --start-period=180s --retries=3 \
   CMD node -e "fetch('http://127.0.0.1:'+(process.env.PORT||3000)+'/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
 
-CMD ["node", "dist/index.js"]
+CMD ["node", "scripts/boot.mjs"]

@@ -28,6 +28,16 @@ export const Route = createRootRoute({
       <AssetImportDialog />
       <DocumentTitleSync />
       <OAuthErrorNotice />
+      <a
+        href="/source"
+        onClick={(event) => {
+          event.preventDefault();
+          window.location.assign("/source");
+        }}
+        className="fixed bottom-2 right-2 z-[80] rounded bg-black/70 px-2 py-1 text-[11px] text-white/80 underline"
+      >
+        Source (AGPL-3.0)
+      </a>
     </>
   ),
   notFoundComponent: () => <NotFoundPage standalone />,

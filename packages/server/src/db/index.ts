@@ -24,6 +24,7 @@ import {
 } from "./plan-entitlement-source-constraint.js";
 import { ACHIEVEMENT_GROUPS, ACHIEVEMENTS } from "../lib/achievements/definitions.js";
 import { env } from "../lib/env.js";
+import { registerVercelStateCheckpoint } from "../lib/vercel-state.js";
 import { NARRATIVE_PLAY_ENDPOINTS_SQL } from "../lib/analytics-play-endpoints.js";
 import { redis } from "../lib/redis.js";
 import { creditedRows, loadCopyCreditsOrNone } from "../lib/copy-credit.js";
@@ -244,10 +245,27 @@ if (!IS_PGLITE) {
   // no ./data yet (YUMINA_DATA_DIR/pglite), so make the parent first or the
   // embedded database dies with ENOENT before the first query.
   if (!env.PGLITE_DATA_DIR.startsWith("memory://")) {
-    fs.mkdirSync(path.dirname(path.resolve(env.PGLITE_DATA_DIR)), { recursive: true });
+    const dataDir = path.resolve(env.PGLITE_DATA_DIR);
+    fs.mkdirSync(path.dirname(dataDir), { recursive: true });
+    // A killed container leaves a Postgres directory that PGlite will not open.
+    // Move it aside when the previous process did not finish a clean start.
+    const stalePid = path.join(dataDir, "postmaster.pid");
+    const ready = path.join(dataDir, ".ready");
+    const unclean = fs.existsSync(stalePid) || (fs.existsSync(path.join(dataDir, "PG_VERSION")) && !fs.existsSync(ready));
+    if (unclean && process.env.YUMINA_VERCEL_STATE === "1") {
+      const quarantine = `${dataDir}.bad-${Date.now()}`;
+      fs.renameSync(dataDir, quarantine);
+      console.log(`[DEV] Quarantined unclean PGlite directory at ${path.basename(quarantine)}`);
+    } else if (fs.existsSync(stalePid)) {
+      fs.rmSync(stalePid, { force: true });
+      console.log("[DEV] Removed stale PGlite postmaster.pid");
+    }
   }
   const client = new PGlite(env.PGLITE_DATA_DIR, { extensions: { vector: pgliteVector } });
   pgliteClient = client;
+  if (process.env.YUMINA_VERCEL_STATE === "1") {
+    registerVercelStateCheckpoint(async () => { await client.exec("CHECKPOINT"); });
+  }
   void client
     .exec("CREATE EXTENSION IF NOT EXISTS vector")
     .catch((err) => console.warn("[DEV] PGlite vector extension init failed:", err instanceof Error ? err.message : err));

@@ -7,6 +7,8 @@ import { mkdir, copyFile } from "node:fs/promises";
 export default defineConfig({
   entry: {
     index: "src/index.ts",
+    // Imported by scripts/boot.mjs before the server opens PGlite.
+    "vercel-state": "src/lib/vercel-state.ts",
     // Loaded by lib/card-code/stamp.ts as a worker thread, beside index.js.
     "card-code-worker": "src/lib/card-code/worker.ts",
     // Loaded by lib/regex-rules/runner.ts: players' regex rules run here, under a time limit.

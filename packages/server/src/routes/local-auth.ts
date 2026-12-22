@@ -26,7 +26,13 @@ export function isOwnPageRequest(hostHeader: string | undefined, originHeader: s
   const host = hostnameOf(hostHeader);
   if (!host) return false;
   const configured = [hostnameOf(env.APP_URL), hostnameOf(env.BETTER_AUTH_URL)];
-  if (host !== "localhost" && !isIP(host) && !configured.includes(host)) return false;
+  // A protected Vercel hostname is this install's own name. Set the flag only
+  // when Vercel Authentication covers every deployment, including production.
+  // The flag does not accept an arbitrary public host.
+  const vercelHost = process.env.YUMINA_TRUST_VERCEL_HOST === "1"
+    && host.endsWith(".vercel.app")
+    && host.length > ".vercel.app".length + 1;
+  if (host !== "localhost" && !isIP(host) && !configured.includes(host) && !vercelHost) return false;
   if (originHeader === undefined) return true;
   const origin = hostnameOf(originHeader);
   return origin === host || (origin !== null && configured.includes(origin));

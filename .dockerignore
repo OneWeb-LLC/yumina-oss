@@ -1,0 +1,14 @@
+.git
+.github
+node_modules
+**/node_modules
+**/.turbo
+**/*.tsbuildinfo
+packages/server/data
+packages/server/public
+packages/server/dev.db
+.env
+.env.*
+!.env.example
+*.log
+.vercel
