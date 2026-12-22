@@ -245,7 +245,15 @@ if (!IS_PGLITE) {
   // no ./data yet (YUMINA_DATA_DIR/pglite), so make the parent first or the
   // embedded database dies with ENOENT before the first query.
   if (!env.PGLITE_DATA_DIR.startsWith("memory://")) {
-    fs.mkdirSync(path.dirname(path.resolve(env.PGLITE_DATA_DIR)), { recursive: true });
+    const dataDir = path.resolve(env.PGLITE_DATA_DIR);
+    fs.mkdirSync(path.dirname(dataDir), { recursive: true });
+    // A killed container leaves Postgres's pid file behind. The old process is
+    // gone, and PGlite will not open the directory until the file is removed.
+    const stalePid = path.join(dataDir, "postmaster.pid");
+    if (fs.existsSync(stalePid)) {
+      fs.rmSync(stalePid, { force: true });
+      console.log("[DEV] Removed stale PGlite postmaster.pid");
+    }
   }
   const client = new PGlite(env.PGLITE_DATA_DIR, { extensions: { vector: pgliteVector } });
   pgliteClient = client;
