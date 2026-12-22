@@ -44,7 +44,11 @@ RUN pnpm install --frozen-lockfile
 # ---- Build ----------------------------------------------------------------
 FROM deps AS build
 COPY . .
+# The app typecheck exceeds Node's default ~2GB heap. The runtime image does
+# not inherit this; it is only for the compile step.
+ENV NODE_OPTIONS=--max-old-space-size=6144
 RUN pnpm build
+ENV NODE_OPTIONS=
 # The app dist is served publicly. Source maps are not needed at runtime.
 RUN find packages/app/dist -name "*.map" -delete
 
