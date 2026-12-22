@@ -208,8 +208,14 @@ const VITE_DEV_SERVER_ORIGIN = process.env.VITE_DEV_SERVER_ORIGIN ?? "http://loc
 
 // The AI Gateway OIDC token arrives on the request and rotates. Keep it for
 // this turn only; a saved Settings key still wins.
+let loggedGatewayCredential = false;
 app.use("*", async (c, next) => {
-  await bindGatewayRequest(c.req.header("x-vercel-oidc-token"), () => next());
+  const token = c.req.header("x-vercel-oidc-token");
+  if (!loggedGatewayCredential && process.env.VERCEL === "1") {
+    loggedGatewayCredential = true;
+    console.log(`[ai-gateway] request credential ${token ? "present" : "absent"}`);
+  }
+  await bindGatewayRequest(token, () => next());
 });
 
 // Global error handler — log + capture unhandled exceptions so they reach
